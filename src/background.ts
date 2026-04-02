@@ -1,3 +1,3 @@
-import "./lib/background/index";
+import "./background/index";
 
 export {};
