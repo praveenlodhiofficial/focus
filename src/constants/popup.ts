@@ -1,0 +1,1 @@
+export const INTENT_OPTIONS = ["Work session", "Deep focus", "Study", "Custom..."];

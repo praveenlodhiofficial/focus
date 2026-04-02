@@ -21,8 +21,27 @@ export function getFaviconByDomain(value: string): string {
 }
 
 export function formatSeconds(totalSeconds: number): string {
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
+  const safeSeconds = Math.max(0, Math.floor(totalSeconds));
+  const days = Math.floor(safeSeconds / 86400);
+  const hours = Math.floor((safeSeconds % 86400) / 3600);
+  const minutes = Math.floor((safeSeconds % 3600) / 60);
+  const seconds = safeSeconds % 60;
+
+  if (days > 0) {
+    if (hours === 0) {
+      return `${days}d`;
+    }
+
+    return `${days}d ${hours}h`;
+  }
+
+  if (hours > 0) {
+    if (minutes === 0) {
+      return `${hours}h`;
+    }
+
+    return `${hours}h ${minutes}m`;
+  }
 
   if (minutes === 0) {
     return `${seconds}s`;
