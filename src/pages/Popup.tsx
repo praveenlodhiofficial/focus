@@ -4,52 +4,23 @@ import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { useEffect, useState } from "react";
 import browser from "webextension-polyfill";
-import type { StorageData, SiteSession, WeekBar } from "@/background";
+import type { SiteSession, StorageData, WeekBar } from "@/background/types";
+
+import {
+  formatPct,
+  formatSeconds,
+  getDomainInitial,
+  getFaviconByDomain,
+  normalizeDomain,
+} from "./popup-utils";
 
 // ── Constants ──────────────────────────────────────────────────────────────
 
 const INTENT_OPTIONS = ["Work session", "Deep focus", "Study", "Custom…"];
 
-const SITE_ICONS: Record<string, string> = {
-  "youtube.com": "🔴",
-  "instagram.com": "📷",
-  "twitter.com": "🐦",
-  "reddit.com": "🟠",
-  "tiktok.com": "🎵",
-  "facebook.com": "🔵",
-  "linkedin.com": "💼",
-  "notion.so": "💼",
-  "github.com": "🐙",
-  "stackoverflow.com": "📚",
-  "figma.com": "🎨",
-  "linear.app": "📐",
-};
-
-function getSiteIcon(domain: string): string {
-  for (const [key, icon] of Object.entries(SITE_ICONS)) {
-    if (domain.includes(key)) return icon;
-  }
-  return "🌐";
-}
-
-// ── Formatters ─────────────────────────────────────────────────────────────
-
-function formatSeconds(sec: number): string {
-  const h = Math.floor(sec / 3600);
-  const m = Math.floor((sec % 3600) / 60);
-  if (h > 0) return `${h}h ${m}m`;
-  return `${m}m`;
-}
-
-function formatPct(sec: number, totalSec: number): number {
-  if (totalSec === 0) return 0;
-  return Math.min(100, Math.round((sec / totalSec) * 100));
-}
-
 // ── Types ──────────────────────────────────────────────────────────────────
 
 interface DisplaySite {
-  icon: string;
   name: string;
   time: string;
   pct: number;
@@ -62,6 +33,7 @@ export default function Popup() {
   const [focusOn, setFocusOnState] = useState(true);
   const [intent, setIntentState] = useState("Work session");
   const [sites, setSites] = useState<DisplaySite[]>([]);
+  const [siteIcons, setSiteIcons] = useState<Record<string, string>>({});
   const [showAlert, setShowAlert] = useState(false);
   const [alertDomain, setAlertDomain] = useState<string | null>(null);
   const [streak, setStreak] = useState(0);
@@ -80,7 +52,7 @@ export default function Popup() {
     loadData();
 
     // Live updates when background writes to storage
-    const listener = (changes: Record<string, browser.Storage.StorageChange>) => {
+    const listener = () => {
       browser.storage.local.get().then((raw) => {
         applyData(raw as unknown as StorageData);
       });
@@ -97,6 +69,7 @@ export default function Popup() {
     if (data.totalFocusedSec !== undefined) setTotalFocused(formatSeconds(data.totalFocusedSec));
     if (data.totalLostSec !== undefined) setTotalLost(formatSeconds(data.totalLostSec));
     if (data.weekBars) setWeekBars(data.weekBars);
+    if (data.siteIcons) setSiteIcons(data.siteIcons);
 
     // Alert
     if (data.alertDomain) {
@@ -113,7 +86,6 @@ export default function Popup() {
         .sort((a, b) => b.seconds - a.seconds)
         .slice(0, 6)
         .map((s) => ({
-          icon: getSiteIcon(s.domain),
           name: s.domain,
           time: formatSeconds(s.seconds),
           pct: formatPct(s.seconds, totalSec),
@@ -172,7 +144,7 @@ export default function Popup() {
       >
         <div className="flex items-center gap-2">
           <div
-            className="w-[26px] h-[26px] rounded-lg flex items-center justify-center"
+            className="w-6.5 h-6.5 rounded-lg flex items-center justify-center"
             style={{ background: "#7C6AF7" }}
           >
             <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
@@ -426,10 +398,23 @@ export default function Popup() {
               <div key={site.name}>
                 <div className="flex items-center gap-2 py-1.5">
                   <div
-                    className="w-5 h-5 rounded-[5px] flex items-center justify-center text-[10px] shrink-0"
+                    className="w-5 h-5 rounded-[5px] relative flex items-center justify-center text-[10px] shrink-0 overflow-hidden"
                     style={{ background: "#2A2A38" }}
                   >
-                    {site.icon}
+                    <span
+                      className="text-[10px] font-semibold"
+                      style={{ color: "rgba(240,238,248,0.7)" }}
+                    >
+                      {getDomainInitial(site.name)}
+                    </span>
+                    <img
+                      src={siteIcons[normalizeDomain(site.name)] || getFaviconByDomain(normalizeDomain(site.name))}
+                      alt={site.name}
+                      className="absolute inset-0 m-auto w-3.5 h-3.5 rounded-[3px]"
+                      onError={(e) => {
+                        e.currentTarget.style.display = "none";
+                      }}
+                    />
                   </div>
                   <span className="text-[11px] flex-1">{site.name}</span>
                   <div
