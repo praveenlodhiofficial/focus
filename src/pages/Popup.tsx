@@ -3,41 +3,154 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { useEffect, useState } from "react";
+import browser from "webextension-polyfill";
+import type { StorageData, SiteSession, WeekBar } from "@/background";
+
+// ── Constants ──────────────────────────────────────────────────────────────
 
 const INTENT_OPTIONS = ["Work session", "Deep focus", "Study", "Custom…"];
 
-const WEEK_BARS = [
-  { day: "M", focused: 22, type: "focused" },
-  { day: "T", focused: 30, type: "focused" },
-  { day: "W", focused: 18, type: "focused" },
-  { day: "T", focused: 10, type: "distracted" },
-  { day: "F", focused: 26, type: "focused" },
-  { day: "S", focused: 8, type: "distracted" },
-  { day: "S", focused: 20, type: "focused" },
-];
+const SITE_ICONS: Record<string, string> = {
+  "youtube.com": "🔴",
+  "instagram.com": "📷",
+  "twitter.com": "🐦",
+  "reddit.com": "🟠",
+  "tiktok.com": "🎵",
+  "facebook.com": "🔵",
+  "linkedin.com": "💼",
+  "notion.so": "💼",
+  "github.com": "🐙",
+  "stackoverflow.com": "📚",
+  "figma.com": "🎨",
+  "linear.app": "📐",
+};
 
-const SITES = [
-  { icon: "🔴", name: "youtube.com", time: "28m", pct: 90, productive: false },
-  { icon: "📷", name: "instagram.com", time: "12m", pct: 40, productive: false },
-  { icon: "💼", name: "notion.so", time: "21m", pct: 70, productive: true },
-  { icon: "🐦", name: "twitter.com", time: "6m", pct: 20, productive: false },
-];
+function getSiteIcon(domain: string): string {
+  for (const [key, icon] of Object.entries(SITE_ICONS)) {
+    if (domain.includes(key)) return icon;
+  }
+  return "🌐";
+}
+
+// ── Formatters ─────────────────────────────────────────────────────────────
+
+function formatSeconds(sec: number): string {
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  if (h > 0) return `${h}h ${m}m`;
+  return `${m}m`;
+}
+
+function formatPct(sec: number, totalSec: number): number {
+  if (totalSec === 0) return 0;
+  return Math.min(100, Math.round((sec / totalSec) * 100));
+}
+
+// ── Types ──────────────────────────────────────────────────────────────────
+
+interface DisplaySite {
+  icon: string;
+  name: string;
+  time: string;
+  pct: number;
+  productive: boolean;
+}
+
+// ── Component ──────────────────────────────────────────────────────────────
 
 export default function Popup() {
-  const [focusOn, setFocusOn] = useState(true);
-  const [intent, setIntent] = useState("Work session");
-  const [sites, setSites] = useState(SITES);
-  const [showAlert, setShowAlert] = useState(true);
-  const [streak] = useState(5);
+  const [focusOn, setFocusOnState] = useState(true);
+  const [intent, setIntentState] = useState("Work session");
+  const [sites, setSites] = useState<DisplaySite[]>([]);
+  const [showAlert, setShowAlert] = useState(false);
+  const [alertDomain, setAlertDomain] = useState<string | null>(null);
+  const [streak, setStreak] = useState(0);
+  const [totalFocused, setTotalFocused] = useState("0m");
+  const [totalLost, setTotalLost] = useState("0m");
+  const [weekBars, setWeekBars] = useState<WeekBar[]>([]);
+
+  // ── Load from storage on mount ──────────────────────────────────────────
 
   useEffect(() => {
-    console.log("Foco popup mounted");
+    async function loadData() {
+      const data = (await browser.storage.local.get()) as unknown as StorageData;
+      applyData(data);
+    }
+
+    loadData();
+
+    // Live updates when background writes to storage
+    const listener = (changes: Record<string, browser.Storage.StorageChange>) => {
+      browser.storage.local.get().then((raw) => {
+        applyData(raw as unknown as StorageData);
+      });
+    };
+
+    browser.storage.onChanged.addListener(listener);
+    return () => browser.storage.onChanged.removeListener(listener);
   }, []);
 
-  function resetSession() {
-    setSites(sites.map((s) => ({ ...s, time: "0m", pct: 0 })));
-    setShowAlert(false);
+  function applyData(data: StorageData) {
+    if (data.focusOn !== undefined) setFocusOnState(data.focusOn);
+    if (data.intent) setIntentState(data.intent);
+    if (data.streak !== undefined) setStreak(data.streak);
+    if (data.totalFocusedSec !== undefined) setTotalFocused(formatSeconds(data.totalFocusedSec));
+    if (data.totalLostSec !== undefined) setTotalLost(formatSeconds(data.totalLostSec));
+    if (data.weekBars) setWeekBars(data.weekBars);
+
+    // Alert
+    if (data.alertDomain) {
+      setAlertDomain(data.alertDomain);
+      setShowAlert(true);
+    }
+
+    // Sessions → display sites
+    if (data.sessions) {
+      const sessionList = Object.values(data.sessions) as SiteSession[];
+      const totalSec = sessionList.reduce((acc, s) => acc + s.seconds, 0);
+
+      const display: DisplaySite[] = sessionList
+        .sort((a, b) => b.seconds - a.seconds)
+        .slice(0, 6)
+        .map((s) => ({
+          icon: getSiteIcon(s.domain),
+          name: s.domain,
+          time: formatSeconds(s.seconds),
+          pct: formatPct(s.seconds, totalSec),
+          productive: s.productive,
+        }));
+
+      setSites(display);
+    }
   }
+
+  // ── Handlers ───────────────────────────────────────────────────────────
+
+  async function setFocusOn(val: boolean) {
+    setFocusOnState(val);
+    await browser.storage.local.set({ focusOn: val });
+  }
+
+  async function setIntent(val: string) {
+    setIntentState(val);
+    await browser.storage.local.set({ intent: val });
+  }
+
+  async function resetSession() {
+    setShowAlert(false);
+    setSites([]);
+    setTotalFocused("0m");
+    setTotalLost("0m");
+    await browser.storage.local.set({
+      sessions: {},
+      totalFocusedSec: 0,
+      totalLostSec: 0,
+      alertDomain: null,
+      sessionStartedAt: Date.now(),
+    });
+  }
+
+  // ── Render ─────────────────────────────────────────────────────────────
 
   return (
     <div
@@ -119,7 +232,7 @@ export default function Popup() {
               ? "0.5px solid rgba(124,106,247,0.35)"
               : "0.5px solid rgba(255,255,255,0.07)",
           }}
-          onClick={() => setFocusOn((v) => !v)}
+          onClick={() => setFocusOn(!focusOn)}
         >
           <div className="flex items-center gap-2.5">
             <div
@@ -134,7 +247,7 @@ export default function Popup() {
                 className="text-[10px] mt-1 leading-none"
                 style={{ color: "rgba(240,238,248,0.45)" }}
               >
-                {focusOn ? "2:14:08 remaining" : "focus mode off"}
+                {focusOn ? "tracking your activity" : "focus mode off"}
               </p>
             </div>
           </div>
@@ -190,9 +303,9 @@ export default function Popup() {
         {/* Stats Row */}
         <div className="mx-3 grid grid-cols-3 gap-1.5">
           {[
-            { val: "1h 42m", lbl: "focused", green: true },
-            { val: "38m", lbl: "lost", red: true },
-            { val: `🔥 ${streak}`, lbl: "day streak" },
+            { val: totalFocused, lbl: "focused", green: true },
+            { val: totalLost,    lbl: "lost",    red: true  },
+            { val: `🔥 ${streak}`, lbl: "day streak"        },
           ].map(({ val, lbl, green, red }) => (
             <div
               key={lbl}
@@ -237,12 +350,12 @@ export default function Popup() {
             </span>
           </div>
           <div className="flex items-end gap-1 h-10">
-            {WEEK_BARS.map(({ day, focused, type }) => (
-              <div key={day} className="flex-1 flex flex-col items-center gap-0.5">
+            {weekBars.map(({ day, focused, type }, i) => (
+              <div key={i} className="flex-1 flex flex-col items-center gap-0.5">
                 <div
                   className="w-full rounded-t-[3px]"
                   style={{
-                    height: `${focused}px`,
+                    height: `${Math.max(focused, 0)}px`,
                     background: type === "focused" ? "#7C6AF7" : "#F87171",
                     opacity: type === "focused" ? 0.85 : 0.7,
                     minHeight: 3,
@@ -257,7 +370,7 @@ export default function Popup() {
         </div>
 
         {/* Alert Banner */}
-        {showAlert && (
+        {showAlert && alertDomain && (
           <div
             className="mx-3 px-3 py-2 rounded-xl flex items-center gap-2"
             style={{
@@ -267,7 +380,7 @@ export default function Popup() {
           >
             <span className="text-[13px]">⚠</span>
             <p className="text-[10px] leading-relaxed" style={{ color: "#FBBF24" }}>
-              You've been on YouTube for 28 min. Time to refocus?
+              You've been on {alertDomain} for 10+ min. Time to refocus?
             </p>
             <button
               className="ml-auto text-[10px] opacity-50 hover:opacity-100 transition-opacity"
@@ -301,42 +414,51 @@ export default function Popup() {
             </Badge>
           </div>
 
-          {sites.map((site, i) => (
-            <div key={site.name}>
-              <div className="flex items-center gap-2 py-1.5">
-                <div
-                  className="w-5 h-5 rounded-[5px] flex items-center justify-center text-[10px] shrink-0"
-                  style={{ background: "#2A2A38" }}
-                >
-                  {site.icon}
-                </div>
-                <span className="text-[11px] flex-1">{site.name}</span>
-                <div
-                  className="w-15 h-0.75 rounded-sm overflow-hidden"
-                  style={{ background: "#2A2A38" }}
-                >
+          {sites.length === 0 ? (
+            <p
+              className="text-[10px] py-3 text-center"
+              style={{ color: "rgba(240,238,248,0.25)" }}
+            >
+              No activity yet
+            </p>
+          ) : (
+            sites.map((site, i) => (
+              <div key={site.name}>
+                <div className="flex items-center gap-2 py-1.5">
                   <div
-                    className="h-full rounded-sm"
-                    style={{
-                      width: `${site.pct}%`,
-                      background: site.productive ? "#7C6AF7" : "#F87171",
-                    }}
-                  />
+                    className="w-5 h-5 rounded-[5px] flex items-center justify-center text-[10px] shrink-0"
+                    style={{ background: "#2A2A38" }}
+                  >
+                    {site.icon}
+                  </div>
+                  <span className="text-[11px] flex-1">{site.name}</span>
+                  <div
+                    className="w-15 h-0.75 rounded-sm overflow-hidden"
+                    style={{ background: "#2A2A38" }}
+                  >
+                    <div
+                      className="h-full rounded-sm"
+                      style={{
+                        width: `${site.pct}%`,
+                        background: site.productive ? "#7C6AF7" : "#F87171",
+                      }}
+                    />
+                  </div>
+                  <span
+                    className="text-[10px] w-9.5 text-right shrink-0"
+                    style={{ color: "rgba(240,238,248,0.45)" }}
+                  >
+                    {site.time}
+                  </span>
                 </div>
-                <span
-                  className="text-[10px] w-9.5 text-right shrink-0"
-                  style={{ color: "rgba(240,238,248,0.45)" }}
-                >
-                  {site.time}
-                </span>
+                {i < sites.length - 1 && (
+                  <Separator
+                    style={{ background: "rgba(255,255,255,0.07)", height: "0.5px" }}
+                  />
+                )}
               </div>
-              {i < sites.length - 1 && (
-                <Separator
-                  style={{ background: "rgba(255,255,255,0.07)", height: "0.5px" }}
-                />
-              )}
-            </div>
-          ))}
+            ))
+          )}
         </div>
 
       </section>
