@@ -1,10 +1,10 @@
-import { isDistracted } from "@/helpers/classifier";
+import type { ClassificationType } from "@/helpers/classifier";
 import type { WeekBar } from "@/types/background";
 import { getDayIndex } from "@/utils/time";
 
 export function updateWeekBars(
   weekBars: WeekBar[],
-  domain: string,
+  classificationType: ClassificationType,
   seconds: number
 ): WeekBar[] {
   const index = getDayIndex();
@@ -14,7 +14,7 @@ export function updateWeekBars(
   updated[index] = {
     ...updated[index],
     focused: Math.min(updated[index].focused + minutes, 60),
-    type: isDistracted(domain) ? "distracted" : "focused",
+    type: classificationType === "entertainment" ? "distracted" : "focused",
   };
 
   return updated;

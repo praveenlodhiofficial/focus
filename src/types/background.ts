@@ -1,7 +1,12 @@
+export type SessionClassificationType = "work" | "study" | "entertainment";
+
 export interface SiteSession {
   domain: string;
   seconds: number;
   productive: boolean;
+  classificationType?: SessionClassificationType;
+  classificationConfidence?: number;
+  classificationTags?: string[];
 }
 
 export interface WeekBar {

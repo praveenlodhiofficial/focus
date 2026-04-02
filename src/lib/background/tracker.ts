@@ -1,7 +1,7 @@
 import browser from "webextension-polyfill";
 
 import { DOOMSCROLL_THRESHOLD_SEC } from "@/constants/background-config";
-import { isDistracted, isProductive } from "@/helpers/classifier";
+import { smartClassifier } from "@/helpers/classifier";
 import { extractDomain } from "@/helpers/domain";
 import type { SiteSession } from "@/types/background";
 
@@ -14,13 +14,18 @@ export function createTracker() {
 
   async function getActiveTabInfo(): Promise<{
     url: string | null;
+    title: string | null;
     favIconUrl: string | null;
   }> {
     try {
       const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
-      return { url: tab?.url ?? null, favIconUrl: tab?.favIconUrl ?? null };
+      return {
+        url: tab?.url ?? null,
+        title: tab?.title ?? null,
+        favIconUrl: tab?.favIconUrl ?? null,
+      };
     } catch {
-      return { url: null, favIconUrl: null };
+      return { url: null, title: null, favIconUrl: null };
     }
   }
 
@@ -30,7 +35,7 @@ export function createTracker() {
       return;
     }
 
-    const { url, favIconUrl } = await getActiveTabInfo();
+    const { url, title, favIconUrl } = await getActiveTabInfo();
     if (!url) {
       return;
     }
@@ -44,18 +49,30 @@ export function createTracker() {
     const elapsedSec = Math.round((now - lastTickTime) / 1000);
     lastTickTime = now;
 
+    const classification = smartClassifier(url, title ?? "");
+    const productive = classification.type !== "entertainment";
+
     const existing = data.sessions[domain] ?? {
       domain,
       seconds: 0,
-      productive: isProductive(domain),
+      productive,
+      classificationType: classification.type,
+      classificationConfidence: classification.confidence,
+      classificationTags: classification.tags,
     };
 
     const updatedSeconds = existing.seconds + elapsedSec;
-    const productive = isProductive(domain) || !isDistracted(domain);
 
     const updatedSessions: Record<string, SiteSession> = {
       ...data.sessions,
-      [domain]: { domain, seconds: updatedSeconds, productive },
+      [domain]: {
+        domain,
+        seconds: updatedSeconds,
+        productive,
+        classificationType: classification.type,
+        classificationConfidence: classification.confidence,
+        classificationTags: classification.tags,
+      },
     };
 
     const updatedSiteIcons: Record<string, string> = {
@@ -71,7 +88,7 @@ export function createTracker() {
     const alertDomain =
       !productive && updatedSeconds >= DOOMSCROLL_THRESHOLD_SEC ? domain : null;
 
-    const weekBars = updateWeekBars(data.weekBars, domain, elapsedSec);
+    const weekBars = updateWeekBars(data.weekBars, classification.type, elapsedSec);
     const streakUpdate = await updateStreak(data);
 
     await setStorage({
