@@ -1,5 +1,5 @@
-import type { StorageData } from "../types";
-import { todayString } from "../utils/time";
+import type { StorageData } from "@/types/background";
+import { todayString } from "@/utils/time";
 
 export async function updateStreak(
   data: StorageData

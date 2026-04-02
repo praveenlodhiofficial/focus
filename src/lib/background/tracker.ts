@@ -1,12 +1,13 @@
 import browser from "webextension-polyfill";
 
-import { DOOMSCROLL_THRESHOLD_SEC } from "./constants/config";
-import { isDistracted, isProductive } from "./core/classifier";
-import { extractDomain } from "./core/domain";
+import { DOOMSCROLL_THRESHOLD_SEC } from "@/constants/background-config";
+import { isDistracted, isProductive } from "@/helpers/classifier";
+import { extractDomain } from "@/helpers/domain";
+import type { SiteSession } from "@/types/background";
+
 import { updateStreak } from "./features/streak";
 import { updateWeekBars } from "./features/weekBars";
-import { getStorage, setStorage } from "./storage/storage";
-import type { SiteSession } from "./types";
+import { getStorage, setStorage } from "./storage";
 
 export function createTracker() {
   let lastTickTime = Date.now();

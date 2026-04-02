@@ -1,7 +1,7 @@
 import browser from "webextension-polyfill";
 
-import { WEEK_DAYS } from "../constants/config";
-import type { StorageData } from "../types";
+import { WEEK_DAYS } from "@/constants/background-config";
+import type { StorageData } from "@/types/background";
 
 export function createDefaultStorage(): StorageData {
   return {

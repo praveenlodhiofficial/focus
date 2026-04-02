@@ -1,6 +1,6 @@
-import { isDistracted } from "../core/classifier";
-import { getDayIndex } from "../utils/time";
-import type { WeekBar } from "../types";
+import { isDistracted } from "@/helpers/classifier";
+import type { WeekBar } from "@/types/background";
+import { getDayIndex } from "@/utils/time";
 
 export function updateWeekBars(
   weekBars: WeekBar[],

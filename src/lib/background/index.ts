@@ -1,9 +1,10 @@
 import browser from "webextension-polyfill";
 
-import { TICK_INTERVAL_MS } from "./constants/config";
-import { createDefaultStorage, setStorage } from "./storage/storage";
+import { TICK_INTERVAL_MS } from "@/constants/background-config";
+import { todayString } from "@/utils/time";
+
+import { createDefaultStorage, setStorage } from "./storage";
 import { createTracker } from "./tracker";
-import { todayString } from "./utils/time";
 
 const tracker = createTracker();
 

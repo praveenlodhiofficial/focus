@@ -4,7 +4,6 @@ import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { useEffect, useState } from "react";
 import browser from "webextension-polyfill";
-import type { SiteSession, StorageData, WeekBar } from "@/background/types";
 
 import {
   formatPct,
@@ -12,7 +11,8 @@ import {
   getDomainInitial,
   getFaviconByDomain,
   normalizeDomain,
-} from "./popup-utils";
+} from "@/utils/popup-utils";
+import { SiteSession, StorageData, WeekBar } from "@/types/background";
 
 // ── Constants ──────────────────────────────────────────────────────────────
 
