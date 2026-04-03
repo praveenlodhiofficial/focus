@@ -1,6 +1,9 @@
 import browser from "webextension-polyfill";
 
-import { DOOMSCROLL_THRESHOLD_SEC } from "@/constants/background-config";
+import {
+  DOOMSCROLL_THRESHOLD_SEC,
+  LOST_TIME_NOTIFICATION_INTERVAL_SEC,
+} from "@/constants/background-config";
 import { smartClassifier } from "@/helpers/classifier";
 import { extractDomain } from "@/helpers/domain";
 import type { SiteSession } from "@/types/background";
@@ -29,9 +32,26 @@ export function createTracker() {
     }
   }
 
+  async function showLostTimeNotification(domain: string, lostSec: number): Promise<void> {
+    try {
+      const minutesLost = Math.max(1, Math.floor(lostSec / 60));
+      const notificationId = `foco-lost-time-${Date.now()}`;
+      await browser.notifications.create(notificationId, {
+        type: "basic",
+        title: "Time to refocus",
+        message: `You have spent ${minutesLost} minute${minutesLost === 1 ? "" : "s"} on ${domain}.`,
+        contextMessage: "Foco reminder",
+        iconUrl: browser.runtime.getURL("icon/128.png"),
+      });
+    } catch {
+      // Notifications are best-effort.
+    }
+  }
+
   async function tick(): Promise<void> {
     const data = await getStorage();
     if (!data.focusOn) {
+      await setStorage({ currentLostSec: 0, alertDomain: null });
       return;
     }
 
@@ -84,18 +104,31 @@ export function createTracker() {
       ? data.totalFocusedSec + elapsedSec
       : data.totalFocusedSec;
     const totalLostSec = !productive ? data.totalLostSec + elapsedSec : data.totalLostSec;
+    const currentLostSec = !productive ? data.currentLostSec + elapsedSec : 0;
+    const currentLostBucket = Math.floor(totalLostSec / LOST_TIME_NOTIFICATION_INTERVAL_SEC);
 
     const alertDomain =
       !productive && updatedSeconds >= DOOMSCROLL_THRESHOLD_SEC ? domain : null;
 
+    const shouldNotifyLostTime =
+      !productive &&
+      currentLostBucket > data.lastLostNotificationBucket &&
+      totalLostSec >= LOST_TIME_NOTIFICATION_INTERVAL_SEC;
+
     const weekBars = updateWeekBars(data.weekBars, classification.type, elapsedSec);
     const streakUpdate = await updateStreak(data);
+
+    if (shouldNotifyLostTime) {
+      await showLostTimeNotification(domain, totalLostSec);
+    }
 
     await setStorage({
       sessions: updatedSessions,
       siteIcons: updatedSiteIcons,
       totalFocusedSec,
       totalLostSec,
+      currentLostSec,
+      lastLostNotificationBucket: shouldNotifyLostTime ? currentLostBucket : data.lastLostNotificationBucket,
       weekBars,
       alertDomain,
       ...streakUpdate,

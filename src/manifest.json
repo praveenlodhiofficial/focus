@@ -22,7 +22,8 @@
     "tabs",
     "storage",
     "alarms",
-    "activeTab"
+    "activeTab",
+    "notifications"
   ],
   "host_permissions": ["<all_urls>"]
 }

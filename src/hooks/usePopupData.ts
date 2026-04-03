@@ -69,7 +69,7 @@ export function usePopupData() {
 
   async function setFocusOn(val: boolean) {
     setFocusOnState(val);
-    await browser.storage.local.set({ focusOn: val });
+    await browser.storage.local.set({ focusOn: val, currentLostSec: 0 });
   }
 
   async function setIntent(val: string) {
@@ -86,6 +86,8 @@ export function usePopupData() {
       sessions: {},
       totalFocusedSec: 0,
       totalLostSec: 0,
+      currentLostSec: 0,
+      lastLostNotificationBucket: 0,
       alertDomain: null,
       sessionStartedAt: Date.now(),
     });

@@ -22,6 +22,8 @@ export interface StorageData {
   siteIcons: Record<string, string>;
   totalFocusedSec: number;
   totalLostSec: number;
+  currentLostSec: number;
+  lastLostNotificationBucket: number;
   streak: number;
   lastActiveDate: string;
   weekBars: WeekBar[];

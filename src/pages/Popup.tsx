@@ -4,14 +4,14 @@ import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { useEffect, useState } from "react";
 import browser from "webextension-polyfill";
-import type { SiteSession, StorageData, WeekBar } from "@/background/types";
+import type { SiteSession, StorageData, WeekBar } from "@/types/background";
 import {
   formatPct,
   formatSeconds,
   getDomainInitial,
   getFaviconByDomain,
   normalizeDomain,
-} from "./popup-utils";
+} from "@/utils/popup-utils";
 
 // ── Constants ──────────────────────────────────────────────────────────────
 
@@ -99,7 +99,7 @@ export default function Popup() {
 
   async function setFocusOn(val: boolean) {
     setFocusOnState(val);
-    await browser.storage.local.set({ focusOn: val });
+    await browser.storage.local.set({ focusOn: val, currentLostSec: 0 });
   }
 
   async function setIntent(val: string) {
@@ -116,6 +116,8 @@ export default function Popup() {
       sessions: {},
       totalFocusedSec: 0,
       totalLostSec: 0,
+      currentLostSec: 0,
+      lastLostNotificationBucket: 0,
       alertDomain: null,
       sessionStartedAt: Date.now(),
     });
