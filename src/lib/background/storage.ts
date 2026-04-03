@@ -12,7 +12,6 @@ export function createDefaultStorage(): StorageData {
     totalFocusedSec: 0,
     totalLostSec: 0,
     currentLostSec: 0,
-    lastLostNotificationBucket: 0,
     streak: 0,
     lastActiveDate: "",
     weekBars: WEEK_DAYS.map((day) => ({ day, focused: 0, type: "focused" })),

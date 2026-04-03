@@ -14,6 +14,7 @@ import { getStorage, setStorage } from "./storage";
 
 export function createTracker() {
   let lastTickTime = Date.now();
+  const domainNotificationMinutes: Record<string, number> = {};
 
   async function getActiveTabInfo(): Promise<{
     url: string | null;
@@ -21,7 +22,10 @@ export function createTracker() {
     favIconUrl: string | null;
   }> {
     try {
-      const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+      const [tab] = await browser.tabs.query({
+        active: true,
+        currentWindow: true,
+      });
       return {
         url: tab?.url ?? null,
         title: tab?.title ?? null,
@@ -32,14 +36,17 @@ export function createTracker() {
     }
   }
 
-  async function showLostTimeNotification(domain: string, lostSec: number): Promise<void> {
+  async function showLostTimeNotification(
+    domain: string,
+    lostSec: number,
+  ): Promise<void> {
     try {
       const minutesLost = Math.max(1, Math.floor(lostSec / 60));
       const notificationId = `foco-lost-time-${Date.now()}`;
       await browser.notifications.create(notificationId, {
         type: "basic",
-        title: "Time to refocus",
-        message: `You have spent ${minutesLost} minute${minutesLost === 1 ? "" : "s"} on ${domain}.`,
+        title: "Stay Focused",
+        message: `${minutesLost} minute${minutesLost === 1 ? "" : "s"} wasted. Leave ${domain} and refocus.`,
         contextMessage: "Foco reminder",
         iconUrl: browser.runtime.getURL("icon/128.png"),
       });
@@ -103,23 +110,29 @@ export function createTracker() {
     const totalFocusedSec = productive
       ? data.totalFocusedSec + elapsedSec
       : data.totalFocusedSec;
-    const totalLostSec = !productive ? data.totalLostSec + elapsedSec : data.totalLostSec;
+    const totalLostSec = !productive
+      ? data.totalLostSec + elapsedSec
+      : data.totalLostSec;
     const currentLostSec = !productive ? data.currentLostSec + elapsedSec : 0;
-    const currentLostBucket = Math.floor(totalLostSec / LOST_TIME_NOTIFICATION_INTERVAL_SEC);
 
     const alertDomain =
       !productive && updatedSeconds >= DOOMSCROLL_THRESHOLD_SEC ? domain : null;
 
+    const domainMinutes = Math.floor(updatedSeconds / 60);
+    const lastNotifiedMinute = domainNotificationMinutes[domain] ?? 0;
     const shouldNotifyLostTime =
-      !productive &&
-      currentLostBucket > data.lastLostNotificationBucket &&
-      totalLostSec >= LOST_TIME_NOTIFICATION_INTERVAL_SEC;
+      !productive && domainMinutes > lastNotifiedMinute && domainMinutes > 0;
 
-    const weekBars = updateWeekBars(data.weekBars, classification.type, elapsedSec);
+    const weekBars = updateWeekBars(
+      data.weekBars,
+      classification.type,
+      elapsedSec,
+    );
     const streakUpdate = await updateStreak(data);
 
     if (shouldNotifyLostTime) {
-      await showLostTimeNotification(domain, totalLostSec);
+      domainNotificationMinutes[domain] = domainMinutes;
+      await showLostTimeNotification(domain, updatedSeconds);
     }
 
     await setStorage({
@@ -128,7 +141,6 @@ export function createTracker() {
       totalFocusedSec,
       totalLostSec,
       currentLostSec,
-      lastLostNotificationBucket: shouldNotifyLostTime ? currentLostBucket : data.lastLostNotificationBucket,
       weekBars,
       alertDomain,
       ...streakUpdate,
@@ -142,7 +154,7 @@ export function createTracker() {
   function handleTabUpdated(
     _tabId: number,
     changeInfo: browser.Tabs.OnUpdatedChangeInfoType,
-    tab: browser.Tabs.Tab
+    tab: browser.Tabs.Tab,
   ): void {
     if (tab.active && changeInfo.url) {
       lastTickTime = Date.now();

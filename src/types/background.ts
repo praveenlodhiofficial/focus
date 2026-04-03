@@ -23,7 +23,6 @@ export interface StorageData {
   totalFocusedSec: number;
   totalLostSec: number;
   currentLostSec: number;
-  lastLostNotificationBucket: number;
   streak: number;
   lastActiveDate: string;
   weekBars: WeekBar[];

@@ -117,7 +117,6 @@ export default function Popup() {
       totalFocusedSec: 0,
       totalLostSec: 0,
       currentLostSec: 0,
-      lastLostNotificationBucket: 0,
       alertDomain: null,
       sessionStartedAt: Date.now(),
     });
